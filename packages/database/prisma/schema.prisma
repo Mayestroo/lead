@@ -1,0 +1,433 @@
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgvector(map: "vector")]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  FACTORY_ADMIN
+  SALES_MANAGER
+  VIEWER
+  AI_AGENT
+}
+
+model Organization {
+  id              String         @id @default(uuid())
+  name            String
+  slug            String         @unique
+  logoUrl         String?
+  country         String         @default("Uzbekistan")
+  city            String?
+  productionCap   String?
+  moqDefault      Int            @default(500)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  users           User[]
+  products        Product[]
+  campaigns       Campaign[]
+  companies       Company[]
+  leads           Lead[]
+  auditLogs       AuditLog[]
+
+  @@map("organizations")
+}
+
+model User {
+  id              String         @id @default(uuid())
+  organizationId  String
+  email           String         @unique
+  passwordHash    String
+  fullName        String
+  role            UserRole       @default(SALES_MANAGER)
+  isActive        Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignedLeads   Lead[]
+  auditLogs       AuditLog[]
+
+  @@map("users")
+}
+
+model Product {
+  id              String           @id @default(uuid())
+  organizationId  String
+  name            String
+  category        String
+  fabricType      String
+  gsm             Int
+  basePriceUsd    Decimal          @db.Decimal(10, 2)
+  moq             Int              @default(500)
+  description     String?          @db.Text
+  embedding       Unsupported("vector(1536)")?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  variants        ProductVariant[]
+  quotationItems  QuotationItem[]
+
+  @@map("products")
+}
+
+model ProductVariant {
+  id          String   @id @default(uuid())
+  productId   String
+  color       String
+  sizes       String[]
+  sku         String   @unique
+  inStock     Boolean  @default(true)
+  
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_variants")
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+model Campaign {
+  id              String          @id @default(uuid())
+  organizationId  String
+  name            String
+  targetCountries String[]
+  targetCategories String[]
+  targetSources   String[]
+  minLeadScore    Int             @default(65)
+  dailyLimit      Int             @default(50)
+  status          CampaignStatus  @default(DRAFT)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leads           Lead[]
+  agentRuns       AgentRun[]
+
+  @@map("campaigns")
+}
+
+model Company {
+  id              String              @id @default(uuid())
+  organizationId  String
+  name            String
+  legalName       String?
+  innTaxId        String?
+  websiteUrl      String?
+  country         String
+  city            String?
+  estimatedSize   String?
+  isVerified      Boolean             @default(false)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  organization    Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  contacts        Contact[]
+  leads           Lead[]
+  sourceRecords   LeadSourceRecord[]
+
+  @@unique([organizationId, innTaxId])
+  @@index([organizationId, name])
+  @@map("companies")
+}
+
+model LeadSourceRecord {
+  id              String        @id @default(uuid())
+  companyId       String
+  sourceType      String
+  sourceUrl       String
+  externalId      String?
+  rawMetadata     Json
+  scrapedAt       DateTime      @default(now())
+
+  company         Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([sourceType, externalId])
+  @@map("lead_source_records")
+}
+
+enum ContactVerification {
+  UNVERIFIED
+  SYNTAX_VALID
+  SMTP_DELIVERABLE
+  ACTIVE_SOCIAL
+}
+
+model Contact {
+  id              String              @id @default(uuid())
+  companyId       String
+  fullName        String
+  roleTitle       String?
+  email           String?
+  phone           String?
+  whatsappPhone   String?
+  telegramUsername String?
+  instagramHandle String?
+  linkedinUrl     String?
+  confidenceScore Decimal             @default(0.80) @db.Decimal(3, 2)
+  verification    ContactVerification @default(UNVERIFIED)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  company         Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  messages        Message[]
+
+  @@index([email])
+  @@index([telegramUsername])
+  @@map("contacts")
+}
+
+enum LeadStatus {
+  DISCOVERED
+  ENRICHED
+  QUALIFIED
+  HOT
+  CONTACTED
+  REPLIED
+  PRICE_SENT
+  SAMPLE_REQUESTED
+  SAMPLE_SHIPPED
+  NEGOTIATING
+  WON
+  LOST
+}
+
+model Lead {
+  id              String           @id @default(uuid())
+  organizationId  String
+  campaignId      String
+  companyId       String
+  assignedUserId  String?
+  status          LeadStatus       @default(DISCOVERED)
+  totalScore      Int              @default(0)
+  matchedProduct  String?
+  priority        String           @default("MEDIUM")
+  notes           String?          @db.Text
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  campaign        Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  assignedUser    User?            @relation(fields: [assignedUserId], references: [id])
+  scores          LeadScore[]
+  conversations   Conversation[]
+  quotations      Quotation[]
+  sampleOrders    SampleOrder[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, totalScore])
+  @@map("leads")
+}
+
+model LeadScore {
+  id              String    @id @default(uuid())
+  leadId          String
+  ruleScore       Int
+  aiScore         Int
+  dataConfidence  Int
+  finalScore      Int
+  reasoning       String    @db.Text
+  breakdownJson   Json
+  evaluatedAt     DateTime  @default(now())
+
+  lead            Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@map("lead_scores")
+}
+
+enum MessageChannel {
+  EMAIL
+  TELEGRAM
+  WHATSAPP
+  LINKEDIN
+}
+
+enum MessageDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum ApprovalState {
+  PENDING_APPROVAL
+  APPROVED
+  EDITED_AND_APPROVED
+  REJECTED
+  AUTO_APPROVED
+}
+
+model Conversation {
+  id              String        @id @default(uuid())
+  leadId          String
+  channel         MessageChannel
+  externalThreadId String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  lead            Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  messages        Message[]
+
+  @@map("conversations")
+}
+
+model Message {
+  id              String           @id @default(uuid())
+  conversationId  String
+  contactId       String?
+  direction       MessageDirection
+  channel         MessageChannel
+  subject         String?
+  body            String           @db.Text
+  approvalState   ApprovalState    @default(PENDING_APPROVAL)
+  aiIntent        String?
+  aiSentiment     String?
+  sentAt          DateTime?
+  deliveredAt     DateTime?
+  openedAt        DateTime?
+  repliedAt       DateTime?
+  createdAt       DateTime         @default(now())
+
+  conversation    Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  contact         Contact?         @relation(fields: [contactId], references: [id])
+
+  @@map("messages")
+}
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+}
+
+model Quotation {
+  id              String          @id @default(uuid())
+  leadId          String
+  quotationNumber String          @unique
+  currency        String          @default("USD")
+  deliveryTerms   String          @default("FCA Tashkent")
+  totalAmount     Decimal         @db.Decimal(12, 2)
+  validUntil      DateTime
+  status          QuotationStatus @default(DRAFT)
+  pdfUrl          String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  lead            Lead            @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  items           QuotationItem[]
+
+  @@map("quotations")
+}
+
+model QuotationItem {
+  id              String    @id @default(uuid())
+  quotationId     String
+  productId       String
+  quantity        Int
+  unitPrice       Decimal   @db.Decimal(10, 2)
+  totalPrice      Decimal   @db.Decimal(10, 2)
+
+  quotation       Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  product         Product   @relation(fields: [productId], references: [id])
+
+  @@map("quotation_items")
+}
+
+enum SampleStatus {
+  REQUESTED
+  IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  APPROVED
+  REJECTED
+}
+
+model SampleOrder {
+  id              String       @id @default(uuid())
+  leadId          String
+  trackingCode    String?
+  courierName     String?
+  shippingAddress String       @db.Text
+  status          SampleStatus @default(REQUESTED)
+  feedback        String?      @db.Text
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  lead            Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@map("sample_orders")
+}
+
+model AgentRun {
+  id              String        @id @default(uuid())
+  campaignId      String
+  agentName       String
+  status          String
+  totalTokens     Int           @default(0)
+  costUsd         Decimal       @default(0.000) @db.Decimal(6, 4)
+  startedAt       DateTime      @default(now())
+  finishedAt      DateTime?
+
+  campaign        Campaign      @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  actions         AgentAction[]
+
+  @@map("agent_runs")
+}
+
+model AgentAction {
+  id              String     @id @default(uuid())
+  agentRunId      String
+  actionType      String
+  inputPayload    Json
+  outputPayload   Json
+  executionTimeMs Int
+  createdAt       DateTime   @default(now())
+
+  agentRun        AgentRun   @relation(fields: [agentRunId], references: [id], onDelete: Cascade)
+  evidence        Evidence[]
+
+  @@map("agent_actions")
+}
+
+model Evidence {
+  id              String      @id @default(uuid())
+  agentActionId   String
+  sourceUrl       String
+  screenshotUrl   String?
+  extractedText   String?     @db.Text
+  confidence      Decimal     @db.Decimal(3, 2)
+  capturedAt      DateTime    @default(now())
+
+  agentAction     AgentAction @relation(fields: [agentActionId], references: [id], onDelete: Cascade)
+
+  @@map("evidence")
+}
+
+model AuditLog {
+  id              String        @id @default(uuid())
+  organizationId  String
+  userId          String?
+  action          String
+  ipAddress       String?
+  userAgent       String?
+  details         Json?
+  createdAt       DateTime      @default(now())
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user            User?         @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
