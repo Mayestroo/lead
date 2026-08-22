@@ -14,6 +14,8 @@ import {
 
 export * from "./schemas.js";
 export * from "./prompts.js";
+export * from "./vector-matcher.js";
+export * from "./hybrid-scorer.js";
 
 export class AIService {
   private client: OpenAI;

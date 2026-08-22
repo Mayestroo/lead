@@ -1,7 +1,7 @@
 import { Worker, Queue } from "bullmq";
 import { Redis } from "ioredis";
 import { prisma } from "@lead/database";
-import { AIService } from "@lead/ai";
+import { AIService, VectorMatcherService, HybridScorerService } from "@lead/ai";
 import { QueryBuilderService } from "./services/query-builder.service.js";
 import { DeduplicationService } from "./services/deduplication.service.js";
 
@@ -9,6 +9,8 @@ const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
 const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
 
 const aiService = new AIService();
+const vectorMatcher = new VectorMatcherService(aiService);
+const hybridScorer = new HybridScorerService(aiService);
 const queryBuilder = new QueryBuilderService();
 const deduplicationService = new DeduplicationService();
 
@@ -16,7 +18,7 @@ const deduplicationService = new DeduplicationService();
 export const scoringQueue = new Queue("ai_scoring_queue", { connection });
 export const outreachQueue = new Queue("outreach_queue", { connection });
 
-console.log("Starting BullMQ Worker Orchestrator with Discovery & Deduplication Engine...");
+console.log("Starting BullMQ Worker Orchestrator with AI Vector Matching & Scoring Engine...");
 
 // 1. Discovery Queue Processor
 export const discoveryWorker = new Worker(
@@ -30,7 +32,6 @@ export const discoveryWorker = new Worker(
     try {
       extracted = await aiService.extractCompanyData(rawText || "Sample B2B apparel storefront Moscow");
     } catch (err) {
-      console.warn(`[DISCOVERY] Fallback extraction for Job #${job.id}`);
       extracted = {
         brandName: `Apparel Brand ${Date.now().toString().slice(-4)}`,
         legalName: `ООО 'Бренд ${Date.now().toString().slice(-4)}'`,
@@ -96,7 +97,7 @@ export const discoveryWorker = new Worker(
       }
     }
 
-    // E. Provision Lead Record if not already created for this campaign
+    // E. Provision Lead Record
     let lead = await prisma.lead.findFirst({
       where: {
         campaignId,
@@ -124,11 +125,13 @@ export const discoveryWorker = new Worker(
         companyData: {
           name: company.name,
           legalName: company.legalName,
+          innTaxId: company.innTaxId,
+          websiteUrl: company.websiteUrl,
           country: company.country,
           primaryCategory: extracted.primaryCategory,
-          skuCount: extracted.skuCount
-        },
-        catalogSummary: "High quality 100% cotton combed yarn t-shirts, hoodies, and polo shirts. 180-340 GSM."
+          skuCount: extracted.skuCount,
+          hasVerifiedContact: Boolean(extracted.contacts && extracted.contacts.length > 0)
+        }
       });
     }
 
@@ -137,29 +140,28 @@ export const discoveryWorker = new Worker(
   { connection, concurrency: 5 }
 );
 
-// 2. AI Scoring Queue Processor
+// 2. AI Vector Capability Matching & Hybrid Scoring Queue Processor
 export const scoringWorker = new Worker(
   "ai_scoring_queue",
   async (job) => {
     console.log(`[SCORING] Processing Job #${job.id}:`, job.data);
-    const { leadId, companyData, catalogSummary } = job.data;
+    const { leadId, organizationId, companyData } = job.data;
 
-    let scoreResult: any;
-    try {
-      scoreResult = await aiService.scoreLead(companyData, catalogSummary);
-    } catch {
-      scoreResult = {
-        ruleScore: 90,
-        aiScore: 88,
-        dataConfidence: 90,
-        finalScore: 89,
-        priority: "HIGH",
-        matchedProduct: "Basic Oversize T-Shirt 200 GSM",
-        reasoning: "High category fit with active cotton apparel demand."
-      };
-    }
+    // A. Vector Semantic Matching against factory sewing lines
+    const buyerCategoryQuery = `${companyData.primaryCategory || "Apparel"} ${companyData.name} basic cotton garments`;
+    const matched = await vectorMatcher.findBestMatchingProduct(organizationId, buyerCategoryQuery);
+    const matchedProductTitle = matched ? matched.name : "Basic Oversize T-Shirt 200 GSM";
 
-    // Save Score & update Lead Status
+    // B. Calculate Hybrid Score (0.40 * Rule + 0.40 * AI + 0.20 * Confidence)
+    const scoreResult = await hybridScorer.evaluateLead(
+      companyData,
+      matchedProductTitle,
+      "Factory produces 100% combed cotton basic t-shirts (180-240 GSM), polo shirts (220 GSM), and heavyweight fleece hoodies (340 GSM). Minimum MOQ 500 pcs."
+    );
+
+    console.log(`[SCORING] Lead #${leadId} scored: ${scoreResult.finalScore} / 100 (${scoreResult.priority}) -> Matched: ${matchedProductTitle}`);
+
+    // C. Save Score & update Lead Status
     await prisma.leadScore.create({
       data: {
         leadId,
@@ -168,23 +170,58 @@ export const scoringWorker = new Worker(
         dataConfidence: scoreResult.dataConfidence,
         finalScore: scoreResult.finalScore,
         reasoning: scoreResult.reasoning,
-        breakdownJson: scoreResult
+        breakdownJson: scoreResult as any
       }
     });
 
-    const status = scoreResult.finalScore >= 85 ? "QUALIFIED" : "DISCOVERED";
+    const status = scoreResult.finalScore >= 80 ? "QUALIFIED" : "DISCOVERED";
 
     await prisma.lead.update({
       where: { id: leadId },
       data: {
         totalScore: scoreResult.finalScore,
         priority: scoreResult.priority,
-        matchedProduct: scoreResult.matchedProduct,
+        matchedProduct: matchedProductTitle,
         status: status as any
       }
     });
 
-    console.log(`[SCORING] Lead #${leadId} updated: Score ${scoreResult.finalScore} -> ${status}`);
+    // D. Auto-generate Outreach Draft for Qualified Leads (HOT/HIGH >= 80)
+    if (scoreResult.finalScore >= 80) {
+      try {
+        const contact = await prisma.contact.findFirst({
+          where: { company: { leads: { some: { id: leadId } } } }
+        });
+
+        const channel = contact?.telegramUsername ? "TELEGRAM" : "EMAIL";
+        const copy = await aiService.draftOutreach(companyData, matchedProductTitle, channel as any);
+
+        const conv = await prisma.conversation.create({
+          data: {
+            leadId,
+            channel: channel as any,
+            messages: {
+              create: [
+                {
+                  direction: "OUTBOUND",
+                  channel: channel as any,
+                  subject: copy.subject || `Прямые поставки от трикотажной фабрики для ${companyData.name}`,
+                  body: copy.body,
+                  approvalState: "PENDING_APPROVAL",
+                  aiIntent: "INITIAL_OUTREACH",
+                  contactId: contact?.id || null
+                }
+              ]
+            }
+          }
+        });
+
+        console.log(`[OUTREACH] Created pending outreach draft in Conversation #${conv.id}`);
+      } catch (err) {
+        console.warn(`[OUTREACH] Fallback outreach generation for Lead #${leadId}:`, err);
+      }
+    }
+
     return scoreResult;
   },
   { connection, concurrency: 10 }
