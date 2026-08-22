@@ -10,8 +10,18 @@ import {
   Flame, Search, Filter, Phone, Mail, Send, Eye, 
   CheckCircle, ArrowRight, ShieldCheck, ChevronRight, X, 
   LayoutGrid, ListFilter, Sparkles, Building2, Globe, ExternalLink,
-  FileText, Truck, DollarSign, PackageCheck 
+  FileText, Truck, DollarSign, PackageCheck, MessageSquare, Clock, Paperclip, CheckCheck
 } from "lucide-react";
+
+interface ChatMessage {
+  id: string;
+  direction: "INBOUND" | "OUTBOUND";
+  channel: "WHATSAPP" | "TELEGRAM" | "EMAIL";
+  text: string;
+  timestamp: string;
+  buttons?: string[];
+  status?: "SENT" | "DELIVERED" | "READ";
+}
 
 interface LeadRecord {
   key: string;
@@ -27,11 +37,13 @@ interface LeadRecord {
   contactName: string;
   contactRole: string;
   telegram: string;
+  phone: string;
   email: string;
   wbSkus: number;
   wbReviews: number;
   reasoning: string;
   createdAt: string;
+  messages: ChatMessage[];
 }
 
 const initialLeads: LeadRecord[] = [
@@ -42,18 +54,37 @@ const initialLeads: LeadRecord[] = [
     legalName: "ООО 'СОК ВЕЙ ТРЕЙД'",
     country: "Russia",
     city: "Moscow",
-    status: "QUALIFIED",
+    status: "SAMPLE_REQUESTED",
     score: 94,
     priority: "HOT",
     matchedSku: "Basic Oversize T-Shirt 200 GSM Cotton",
     contactName: "Elena Smirnova",
     contactRole: "Founder & Brand Owner",
     telegram: "@elena_soqway",
+    phone: "+7 999 123-45-67",
     email: "brand@soqway.ru",
     wbSkus: 47,
     wbReviews: 12400,
-    reasoning: "High sales volume on WB, exact 100% cotton oversize t-shirt match, verified founder Telegram handle.",
-    createdAt: "2026-08-21"
+    reasoning: "High sales volume on WB, exact 100% cotton oversize t-shirt match, requested fabric swatch card.",
+    createdAt: "2026-08-21",
+    messages: [
+      {
+        id: "m1",
+        direction: "OUTBOUND",
+        channel: "WHATSAPP",
+        text: "Здравствуйте, Елена! Фабрика ARSH Textile предлагает прямой пошив базовых футболок 200 GSM от $2.20 FCA Ташкент.",
+        timestamp: "10:14",
+        buttons: ["📦 Получить образцы", "📋 Оптовый прайс", "💬 Связаться с цехом"],
+        status: "READ"
+      },
+      {
+        id: "m2",
+        direction: "INBOUND",
+        channel: "WHATSAPP",
+        text: "Добрый день! Нажали 'Получить образцы'. Можете отправить тестовый комплект в Москву (офис на Пресненской)?",
+        timestamp: "10:18"
+      }
+    ]
   },
   {
     key: "2",
@@ -69,11 +100,13 @@ const initialLeads: LeadRecord[] = [
     contactName: "Artem Aurov",
     contactRole: "Purchasing Director",
     telegram: "@artem_aura",
+    phone: "+7 912 345-67-89",
     email: "opt@aurabrand.ru",
     wbSkus: 18,
     wbReviews: 5300,
     reasoning: "Premium streetwear brand with high rating. Seeks OEKO-TEX certified cotton supplier.",
-    createdAt: "2026-08-20"
+    createdAt: "2026-08-20",
+    messages: []
   },
   {
     key: "3",
@@ -89,51 +122,23 @@ const initialLeads: LeadRecord[] = [
     contactName: "Dmitry Vassilyev",
     contactRole: "Head of Sourcing",
     telegram: "@dmitry_v_kz",
+    phone: "+7 701 555-43-21",
     email: "sourcing@urbanknit.kz",
     wbSkus: 32,
     wbReviews: 8900,
     reasoning: "Major regional seller across Kaspi and WB. Looking for direct Uzbekistan factory pricing.",
-    createdAt: "2026-08-19"
-  },
-  {
-    key: "4",
-    id: "4",
-    name: "Nordic Basic Wear",
-    legalName: "ООО 'НОРДИК РИТЕЙЛ'",
-    country: "Russia",
-    city: "St. Petersburg",
-    status: "PRICE_SENT",
-    score: 91,
-    priority: "HOT",
-    matchedSku: "Basic Unisex T-Shirt 180 GSM",
-    contactName: "Maxim Ivanov",
-    contactRole: "CEO",
-    telegram: "@maxim_nordic",
-    email: "ceo@nordicwear.ru",
-    wbSkus: 65,
-    wbReviews: 24000,
-    reasoning: "Large distributor ordering 5,000 pcs batches monthly. Sent formal FCA quote ($2.20/pc).",
-    createdAt: "2026-08-18"
-  },
-  {
-    key: "5",
-    id: "5",
-    name: "StreetVibe Apparel",
-    legalName: "ИП 'Смирнов К.Д.'",
-    country: "Russia",
-    city: "Krasnodar",
-    status: "SAMPLE_SHIPPED",
-    score: 89,
-    priority: "HIGH",
-    matchedSku: "Heavyweight Hoodie 340 GSM",
-    contactName: "Kirill Smirnov",
-    contactRole: "Creative Director",
-    telegram: "@kirill_vibe",
-    email: "kirill@streetvibe.ru",
-    wbSkus: 12,
-    wbReviews: 4100,
-    reasoning: "Ordered 2 sample test hoodies (Black & Vintage Grey). Shipped via CDEK Express tracking #CDEK-99214.",
-    createdAt: "2026-08-17"
+    createdAt: "2026-08-19",
+    messages: [
+      {
+        id: "m3",
+        direction: "OUTBOUND",
+        channel: "WHATSAPP",
+        text: "Сәлеметсіз бе, Дмитрий! Фабрика ARSH Textile (Ташкент) предлагает оптовый пошив мужских поло 220 GSM пике от 500 шт.",
+        timestamp: "Вчера 16:30",
+        buttons: ["📦 Получить образцы", "📋 Оптовый прайс"],
+        status: "DELIVERED"
+      }
+    ]
   }
 ];
 
@@ -148,6 +153,33 @@ export default function LeadsPage() {
   const [sampleLead, setSampleLead] = useState<LeadRecord | null>(null);
   const [quoteForm] = Form.useForm();
   const [sampleForm] = Form.useForm();
+
+  // WhatsApp 2-Way Chat State
+  const [chatMessageInput, setChatMessageInput] = useState("");
+
+  const handleSendWhatsAppMessage = (textToSend?: string) => {
+    const text = textToSend || chatMessageInput;
+    if (!text.trim() || !selectedLead) return;
+
+    const newMsg: ChatMessage = {
+      id: `msg_${Date.now()}`,
+      direction: "OUTBOUND",
+      channel: "WHATSAPP",
+      text,
+      timestamp: "Just now",
+      status: "SENT"
+    };
+
+    const updated = {
+      ...selectedLead,
+      messages: [...selectedLead.messages, newMsg]
+    };
+
+    setSelectedLead(updated);
+    setLeads((prev) => prev.map((l) => (l.id === updated.id ? updated : l)));
+    setChatMessageInput("");
+    antdMessage.success("WhatsApp message dispatched via Meta Cloud API");
+  };
 
   const handleGenerateQuote = (values: any) => {
     if (!quoteLead) return;
@@ -258,14 +290,14 @@ export default function LeadsPage() {
         <Space>
           <Button
             size="small"
-            icon={<FileText className="w-3.5 h-3.5 inline" />}
+            icon={<MessageSquare className="w-3.5 h-3.5 inline text-emerald-400" />}
             onClick={(e) => {
               e.stopPropagation();
-              setQuoteLead(record);
+              setSelectedLead(record);
             }}
             className="text-xs bg-slate-900 border-slate-700 text-slate-300"
           >
-            Quote
+            WhatsApp
           </Button>
           <Button
             size="small"
@@ -288,9 +320,9 @@ export default function LeadsPage() {
       {/* Header Toolbar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-white tracking-tight">B2B Deal Pipeline & Lead Intelligence</h2>
+          <h2 className="text-xl font-bold text-white tracking-tight">B2B Deal Pipeline & Multi-Channel Intelligence</h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Manage deals across Kanban stages, calculate custom MOQ pricing tiers, and track physical fabric sample shipments
+            Manage deals across Kanban stages, send Meta WhatsApp interactive CTA templates, and track sample shipments
           </p>
         </div>
 
@@ -336,9 +368,9 @@ export default function LeadsPage() {
           />
         </div>
       ) : (
-        /* Kanban View with Action Buttons */
+        /* Kanban View */
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 items-start">
-          {["QUALIFIED", "CONTACTED", "PRICE_SENT", "SAMPLE_SHIPPED"].map((stg) => {
+          {["QUALIFIED", "CONTACTED", "PRICE_SENT", "SAMPLE_REQUESTED"].map((stg) => {
             const stgLeads = filteredLeads.filter((l) => l.status === stg);
             return (
               <div key={stg} className="glass-panel p-4 rounded-2xl flex flex-col min-h-[520px] border border-slate-800 shadow-xl">
@@ -376,6 +408,17 @@ export default function LeadsPage() {
                       <div className="flex items-center justify-between pt-2 border-t border-slate-800/80">
                         <Button
                           size="small"
+                          icon={<MessageSquare className="w-3 h-3 inline text-emerald-400" />}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedLead(lead);
+                          }}
+                          className="text-[11px] bg-slate-950 text-slate-300 border-slate-700"
+                        >
+                          WhatsApp
+                        </Button>
+                        <Button
+                          size="small"
                           icon={<FileText className="w-3 h-3 inline" />}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -384,17 +427,6 @@ export default function LeadsPage() {
                           className="text-[11px] bg-slate-950 text-slate-300 border-slate-700"
                         >
                           Quote
-                        </Button>
-                        <Button
-                          size="small"
-                          icon={<Truck className="w-3 h-3 inline" />}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSampleLead(lead);
-                          }}
-                          className="text-[11px] bg-slate-950 text-slate-300 border-slate-700"
-                        >
-                          Sample
                         </Button>
                       </div>
                     </div>
@@ -406,7 +438,7 @@ export default function LeadsPage() {
         </div>
       )}
 
-      {/* Slide-Over Lead Dossier Drawer */}
+      {/* Slide-Over Lead Dossier & WhatsApp Live Chat Drawer */}
       <Drawer
         title={
           selectedLead ? (
@@ -417,26 +449,135 @@ export default function LeadsPage() {
                   Score {selectedLead.score}/100
                 </Tag>
               </div>
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-950/80 text-emerald-400 border border-emerald-800/50 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                WhatsApp 24h Session Active
+              </span>
             </div>
           ) : null
         }
         placement="right"
-        width={560}
+        width={620}
         onClose={() => setSelectedLead(null)}
         open={Boolean(selectedLead)}
       >
         {selectedLead && (
           <div className="space-y-6 text-slate-200">
-            {/* Legal Entity Card */}
-            <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <Building2 className="w-4 h-4 text-blue-400" />
-                <span>Legal Requisites</span>
+            {/* Contact & Decision-maker details */}
+            <div className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between">
+              <div>
+                <span className="text-xs text-slate-400 block">{selectedLead.contactRole}</span>
+                <span className="text-sm font-bold text-white mt-0.5 block">{selectedLead.contactName}</span>
+                <span className="text-xs text-slate-400">{selectedLead.phone || "+7 999 123-45-67"} · {selectedLead.telegram}</span>
               </div>
-              <p className="text-sm font-bold text-white">{selectedLead.legalName}</p>
-              <div className="flex items-center gap-4 text-xs text-slate-400">
-                <span>Location: <strong className="text-slate-300">{selectedLead.city}, {selectedLead.country}</strong></span>
-                <span>Tax INN: <strong className="text-slate-300">7701987654</strong></span>
+              <Button
+                size="small"
+                type="primary"
+                icon={<FileText className="w-3.5 h-3.5 inline" />}
+                onClick={() => setQuoteLead(selectedLead)}
+                className="bg-blue-600 hover:bg-blue-500 text-xs"
+              >
+                Send Proposal
+              </Button>
+            </div>
+
+            {/* 2-Way WhatsApp Chat Timeline */}
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-4">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+                <div className="flex items-center gap-2 text-xs font-bold text-emerald-400 uppercase tracking-wider">
+                  <MessageSquare className="w-4 h-4" /> WhatsApp Business Live Chat
+                </div>
+                <span className="text-[11px] text-slate-500 flex items-center gap-1">
+                  <Clock className="w-3 h-3" /> Meta Cloud API v21.0
+                </span>
+              </div>
+
+              {/* Chat Messages */}
+              <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                {selectedLead.messages.length === 0 ? (
+                  <div className="text-center py-6 text-xs text-slate-500">
+                    No WhatsApp messages yet. Send an interactive factory template below!
+                  </div>
+                ) : (
+                  selectedLead.messages.map((m) => (
+                    <div
+                      key={m.id}
+                      className={`flex flex-col ${m.direction === "OUTBOUND" ? "items-end" : "items-start"}`}
+                    >
+                      <div
+                        className={`max-w-[85%] p-3.5 rounded-2xl text-xs leading-relaxed ${
+                          m.direction === "OUTBOUND"
+                            ? "bg-blue-600/90 text-white rounded-br-none"
+                            : "bg-slate-900 border border-slate-800 text-slate-200 rounded-bl-none"
+                        }`}
+                      >
+                        <p>{m.text}</p>
+
+                        {/* Render Interactive Quick-Reply Buttons Preview */}
+                        {m.buttons && (
+                          <div className="mt-3 pt-2.5 border-t border-white/20 space-y-1.5">
+                            {m.buttons.map((btn, idx) => (
+                              <div
+                                key={idx}
+                                className="py-1 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white text-center cursor-pointer transition-colors"
+                              >
+                                {btn}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-1 flex items-center gap-1">
+                        <span>{m.timestamp}</span>
+                        {m.direction === "OUTBOUND" && <CheckCheck className="w-3 h-3 text-cyan-400" />}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {/* Quick Reply Macros */}
+              <div className="pt-2 border-t border-slate-800/80">
+                <span className="text-[10px] uppercase font-bold text-slate-500 block mb-1.5">1-Click Quick Macros:</span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    onClick={() => handleSendWhatsAppMessage("📦 Отправили каталог и видео производства футболок 200 GSM!")}
+                    className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors"
+                  >
+                    📦 Отправить каталог PDF
+                  </button>
+                  <button
+                    onClick={() => handleSendWhatsAppMessage("🚚 Образцы переданы в курьерскую службу CDEK. Трек-номер вышлем сегодня!")}
+                    className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors"
+                  >
+                    🚚 Подтвердить отправку образцов
+                  </button>
+                  <button
+                    onClick={() => handleSendWhatsAppMessage("🏷️ При заказе от 2000 шт действует специальная скидка 5%!")}
+                    className="text-[11px] px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 transition-colors"
+                  >
+                    🏷️ Скидка на партию
+                  </button>
+                </div>
+              </div>
+
+              {/* Freeform Message Composer Input */}
+              <div className="flex gap-2 pt-2">
+                <Input
+                  placeholder="Type WhatsApp reply to buyer..."
+                  value={chatMessageInput}
+                  onChange={(e) => setChatMessageInput(e.target.value)}
+                  onPressEnter={() => handleSendWhatsAppMessage()}
+                  className="bg-slate-900 border-slate-800 text-slate-200 text-xs"
+                />
+                <Button
+                  type="primary"
+                  icon={<Send className="w-3.5 h-3.5 inline" />}
+                  onClick={() => handleSendWhatsAppMessage()}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-xs"
+                >
+                  Send
+                </Button>
               </div>
             </div>
 
@@ -446,47 +587,6 @@ export default function LeadsPage() {
                 <ShieldCheck className="w-4 h-4" /> AI Qualification Rationale
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">{selectedLead.reasoning}</p>
-              <div className="pt-2 border-t border-blue-900/50 flex justify-between text-xs">
-                <span className="text-slate-400">Matched Production Line:</span>
-                <span className="font-bold text-cyan-300">{selectedLead.matchedSku}</span>
-              </div>
-            </div>
-
-            {/* Marketplace Statistics */}
-            <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-                <span className="text-xs text-slate-400 block">Wildberries Catalog Size</span>
-                <span className="text-xl font-bold text-white mt-1 block">{selectedLead.wbSkus} Active SKUs</span>
-              </div>
-              <div className="p-4 rounded-xl bg-slate-900 border border-slate-800">
-                <span className="text-xs text-slate-400 block">Total Buyer Reviews</span>
-                <span className="text-xl font-bold text-white mt-1 block">{selectedLead.wbReviews.toLocaleString()}+ Reviews</span>
-              </div>
-            </div>
-
-            {/* Action Bar */}
-            <div className="pt-4 border-t border-slate-800 flex gap-3">
-              <Button
-                type="primary"
-                icon={<FileText className="w-4 h-4 inline" />}
-                onClick={() => {
-                  setQuoteLead(selectedLead);
-                  setSelectedLead(null);
-                }}
-                className="flex-1 bg-blue-600 hover:bg-blue-500 text-xs font-semibold h-10"
-              >
-                Send Commercial Proposal
-              </Button>
-              <Button
-                icon={<Truck className="w-4 h-4 inline" />}
-                onClick={() => {
-                  setSampleLead(selectedLead);
-                  setSelectedLead(null);
-                }}
-                className="bg-slate-900 text-slate-200 border-slate-700 text-xs font-semibold h-10"
-              >
-                Dispatch Test Sample
-              </Button>
             </div>
           </div>
         )}
@@ -543,90 +643,12 @@ export default function LeadsPage() {
             </Form.Item>
           </div>
 
-          <Form.Item
-            label={<span className="text-xs font-semibold text-slate-300">Incoterms Delivery Condition</span>}
-            name="deliveryTerms"
-          >
-            <Select
-              options={[
-                { label: "FCA Tashkent, Uzbekistan (Factory Gate)", value: "FCA Tashkent, Uzbekistan" },
-                { label: "DAP Moscow, Russia (Door Delivery)", value: "DAP Moscow, Russia" },
-                { label: "DAP Almaty, Kazakhstan", value: "DAP Almaty, Kazakhstan" }
-              ]}
-            />
-          </Form.Item>
-
           <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
             <Button onClick={() => setQuoteLead(null)} className="text-xs">
               Cancel
             </Button>
             <Button type="primary" htmlType="submit" className="bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold">
               Generate & Dispatch Quote
-            </Button>
-          </div>
-        </Form>
-      </Modal>
-
-      {/* Test Sample Order Modal */}
-      <Modal
-        title={
-          <div className="text-white font-bold text-base flex items-center gap-2">
-            <Truck className="w-4 h-4 text-cyan-400" />
-            <span>Dispatch Fabric Sample Order to {sampleLead?.name}</span>
-          </div>
-        }
-        open={Boolean(sampleLead)}
-        onCancel={() => setSampleLead(null)}
-        footer={null}
-        width={560}
-      >
-        <Form
-          form={sampleForm}
-          layout="vertical"
-          onFinish={handleShipSample}
-          initialValues={{
-            courierName: "CDEK Express",
-            trackingCode: `CDEK-${Date.now().toString().slice(-6)}`,
-            shippingAddress: `Moscow, Presnenskaya Naberezhnaya 12, Office 42`
-          }}
-          className="pt-4"
-        >
-          <Form.Item
-            label={<span className="text-xs font-semibold text-slate-300">Courier Service</span>}
-            name="courierName"
-            rules={[{ required: true }]}
-          >
-            <Select
-              options={[
-                { label: "CDEK Express", value: "CDEK Express" },
-                { label: "DHL Express", value: "DHL Express" },
-                { label: "Boxberry B2B", value: "Boxberry B2B" },
-                { label: "Kazpost Express", value: "Kazpost Express" }
-              ]}
-            />
-          </Form.Item>
-
-          <Form.Item
-            label={<span className="text-xs font-semibold text-slate-300">Tracking Code</span>}
-            name="trackingCode"
-          >
-            <Input />
-          </Form.Item>
-
-          <Form.Item
-            label={<span className="text-xs font-semibold text-slate-300">Delivery Address</span>}
-            name="shippingAddress"
-            rules={[{ required: true }]}
-          >
-            <Input.TextArea rows={3} />
-          </Form.Item>
-
-          <div className="flex justify-end gap-3 pt-4 border-t border-slate-800">
-            <Button onClick={() => setSampleLead(null)} className="text-xs">
-              Cancel
-            </Button>
-            <Button type="primary" htmlType="submit" className="bg-cyan-600 hover:bg-cyan-500 text-xs font-semibold">
-              Confirm Sample Shipment
             </Button>
           </div>
         </Form>
