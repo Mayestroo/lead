@@ -51,3 +51,13 @@ _Avoid_: Estimate, invoice, price tag
 **Sample Order**:
 A physical test garment package shipped to a prospective buyer for fabric quality inspection before bulk contracts.
 _Avoid_: Demo, prototype, test package
+
+### WhatsApp & Messaging Channels
+
+**WhatsApp Template**:
+A Meta-approved structured message format with interactive quick-reply buttons for initial cold outreach.
+_Avoid_: Broadcast message, bulk text, spam message
+
+**Conversation Window**:
+The 24-hour interactive two-way messaging session initiated when a prospect responds to an outreach template.
+_Avoid_: Open chat, live thread
