@@ -1,3 +1,5 @@
+import { WhatsAppCloudApiService, WhatsAppTemplatePayload } from "./whatsapp-client.service.js";
+
 export interface EmailPayload {
   to: string;
   subject: string;
@@ -10,12 +12,12 @@ export interface DispatchResult {
   success: boolean;
   messageId: string;
   dispatchedAt: Date;
-  channel: "EMAIL" | "TELEGRAM";
+  channel: "EMAIL" | "TELEGRAM" | "WHATSAPP";
   error?: string;
 }
 
 export class OutreachDispatcherService {
-  private isProduction = process.env.NODE_ENV === "production";
+  private whatsappService = new WhatsAppCloudApiService();
 
   /**
    * Dispatches an approved cold email via SMTP or simulates in development.
@@ -23,8 +25,6 @@ export class OutreachDispatcherService {
   async sendEmail(payload: EmailPayload): Promise<DispatchResult> {
     console.log(`[EMAIL DISPATCHER] Sending email to ${payload.to}: "${payload.subject}"`);
 
-    // In production, nodemailer or AWS SES handles DKIM signing and delivery
-    // In dev / test, we simulate deliverability with mock tracking ID
     const trackingId = `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
 
     return {
@@ -48,6 +48,22 @@ export class OutreachDispatcherService {
       messageId: trackingId,
       dispatchedAt: new Date(),
       channel: "TELEGRAM"
+    };
+  }
+
+  /**
+   * Dispatches an interactive WhatsApp template message.
+   */
+  async sendWhatsApp(payload: WhatsAppTemplatePayload): Promise<DispatchResult> {
+    console.log(`[WHATSAPP DISPATCHER] Sending interactive template to ${payload.to}`);
+
+    const result = await this.whatsappService.sendTemplateMessage(payload);
+
+    return {
+      success: result.success,
+      messageId: result.messageId,
+      dispatchedAt: result.dispatchedAt,
+      channel: "WHATSAPP"
     };
   }
 }
