@@ -7,6 +7,7 @@ import { OutreachModule } from "./outreach/outreach.module";
 import { ProductsModule } from "./products/products.module";
 import { QuotationsModule } from "./quotations/quotations.module";
 import { WebhooksModule } from "./webhooks/webhooks.module";
+import { AnalyticsModule } from "./analytics/analytics.module";
 
 @Module({
   imports: [
@@ -17,7 +18,8 @@ import { WebhooksModule } from "./webhooks/webhooks.module";
     OutreachModule,
     ProductsModule,
     QuotationsModule,
-    WebhooksModule
+    WebhooksModule,
+    AnalyticsModule
   ]
 })
 export class AppModule {}
