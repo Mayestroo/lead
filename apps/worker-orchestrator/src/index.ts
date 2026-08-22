@@ -4,6 +4,7 @@ import { prisma } from "@lead/database";
 import { AIService, VectorMatcherService, HybridScorerService } from "@lead/ai";
 import { QueryBuilderService } from "./services/query-builder.service.js";
 import { DeduplicationService } from "./services/deduplication.service.js";
+import { OutreachDispatcherService } from "./services/email-dispatcher.service.js";
 
 const redisUrl = process.env.REDIS_URL || "redis://localhost:6379";
 const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
@@ -13,12 +14,13 @@ const vectorMatcher = new VectorMatcherService(aiService);
 const hybridScorer = new HybridScorerService(aiService);
 const queryBuilder = new QueryBuilderService();
 const deduplicationService = new DeduplicationService();
+const outreachDispatcher = new OutreachDispatcherService();
 
 // Queues for dispatching downstream jobs
 export const scoringQueue = new Queue("ai_scoring_queue", { connection });
 export const outreachQueue = new Queue("outreach_queue", { connection });
 
-console.log("Starting BullMQ Worker Orchestrator with AI Vector Matching & Scoring Engine...");
+console.log("Starting BullMQ Worker Orchestrator with Outreach Engine...");
 
 // 1. Discovery Queue Processor
 export const discoveryWorker = new Worker(
@@ -227,15 +229,37 @@ export const scoringWorker = new Worker(
   { connection, concurrency: 10 }
 );
 
-// 3. Outreach Dispatch Queue Processor
+// 3. Outreach Dispatch Queue Processor (SMTP / Telegram)
 export const outreachWorker = new Worker(
   "outreach_queue",
   async (job) => {
     console.log(`[OUTREACH] Processing Job #${job.id}:`, job.data);
-    const { messageId, channel, recipient, body } = job.data;
+    const { messageId, channel, recipient, subject, body } = job.data;
 
-    console.log(`[OUTREACH DISPATCHED] via ${channel} to ${recipient}`);
-    return { success: true, dispatchedAt: new Date() };
+    let result: any;
+    if (channel === "EMAIL") {
+      result = await outreachDispatcher.sendEmail({
+        to: recipient,
+        subject: subject || "Коммерческое предложение от фабрики",
+        body
+      });
+    } else {
+      result = await outreachDispatcher.sendTelegram(recipient, body);
+    }
+
+    // Update Message status in database
+    if (messageId) {
+      await prisma.message.update({
+        where: { id: messageId },
+        data: {
+          sentAt: new Date(),
+          deliveredAt: new Date()
+        }
+      });
+    }
+
+    console.log(`[OUTREACH SUCCESS] Dispatched via ${channel} to ${recipient}`);
+    return { success: true, dispatchedAt: new Date(), messageId: result.messageId };
   },
   { connection, concurrency: 5 }
 );
