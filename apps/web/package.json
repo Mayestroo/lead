@@ -10,7 +10,9 @@
     "clean": "rm -rf .next"
   },
   "dependencies": {
+    "@ant-design/nextjs-registry": "^5.1.4",
     "@lead/shared": "workspace:*",
+    "antd": "^5.24.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.475.0",
     "next": "^15.1.7",

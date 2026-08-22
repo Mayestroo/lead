@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AntdProvider } from "@/components/providers/AntdProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -14,7 +15,9 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark">
       <body className="min-h-screen bg-[#090d16] text-slate-100 antialiased selection:bg-blue-500 selection:text-white">
-        {children}
+        <AntdProvider>
+          {children}
+        </AntdProvider>
       </body>
     </html>
   );
