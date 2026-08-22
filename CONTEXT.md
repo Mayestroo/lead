@@ -61,3 +61,17 @@ _Avoid_: Broadcast message, bulk text, spam message
 **Conversation Window**:
 The 24-hour interactive two-way messaging session initiated when a prospect responds to an outreach template.
 _Avoid_: Open chat, live thread
+
+### Executive Analytics & Performance
+
+**Customer Acquisition Cost (CAC)**:
+The effective cost to acquire a qualified wholesale buyer via AI discovery vs traditional trade fair exhibitions.
+_Avoid_: Cost per lead, marketing expense
+
+**Funnel Velocity**:
+The average speed in days for a discovered lead to advance through sample testing to a confirmed production contract.
+_Avoid_: Sales cycle time, deal duration
+
+**Channel Conversion Rate**:
+The comparative percentage of qualified buyers generated per acquisition channel (Wildberries, Ozon, Telegram, Google).
+_Avoid_: Source ROI, channel efficiency
