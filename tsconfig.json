@@ -1,0 +1,12 @@
+{
+  "extends": "./packages/config/tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@lead/shared": ["./packages/shared/src/index.ts"],
+      "@lead/database": ["./packages/database/src/index.ts"],
+      "@lead/ai": ["./packages/ai/src/index.ts"]
+    }
+  },
+  "include": ["scripts/**/*", "packages/**/*", "apps/**/*"]
+}
